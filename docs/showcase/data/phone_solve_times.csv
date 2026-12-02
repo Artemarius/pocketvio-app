@@ -1,0 +1,9 @@
+run,kind,duration_s,keyframes,app_one_pass_s,phone_two_passes_s,app_first_solve_s,app_kf_images_s,app_search_s,app_solve_s
+run_20261130_210102,apartment walk,81,190,5.6,11.1,0.3,0.1,1.8,2.7
+run_20261130_210543,"stairs, out-back",142,357,16.0,31.1,0.8,0.3,5.6,7.9
+run_20261130_211242,long apartment walk,200,482,32.1,53.0,1.1,0.4,10.2,19.0
+run_20261130_212008,"stairs, 1 floor down",216,530,35.2,46.5,1.1,0.4,7.3,24.7
+run_20261130_213509,desk loop,80,197,4.8,9.9,0.4,0.1,0.8,2.7
+run_20261130_213813,desk loop,92,220,7.1,11.4,0.5,0.2,1.2,4.3
+run_20261130_214253,object scan,112,284,52.7,70.5,0.6,0.2,19.9,31.0
+run_20261130_220037,object scan,95,243,59.0,85.5,0.5,0.2,26.9,30.5

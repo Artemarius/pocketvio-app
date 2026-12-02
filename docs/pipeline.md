@@ -26,7 +26,7 @@ The ultrawide (camera id 2 on both phones) runs at 640×480 and 30 fps with OIS 
 
 ## 3. Import and the GPU front-end
 
-The `AImageReader` callback runs on the camera thread (`android/app/src/main/cpp/vio.cpp`, `onImage`). The frame's `AHardwareBuffer` is imported into Vulkan without a copy (ADR-0010) and the Y plane copied into pyramid level 0 on the GPU. One command buffer then records the pyramid (levels 1–3 from the full-resolution level 0), FAST-9 with non-maximum suppression, and the forward pyramidal KLT (21×21, 3 levels) of the 150 live tracks from the previous frame (ADR-0011). With the gyro search start on (ADR-0015 §6, opt-in), each track's search starts at its gyro-predicted position. The backward KLT runs in its own submission after the forward tracks are read back.
+The `AImageReader` callback runs on the camera thread (`android/runtime/src/main/cpp/vio.cpp`, `onImage`). The frame's `AHardwareBuffer` is imported into Vulkan without a copy (ADR-0010) and the Y plane copied into pyramid level 0 on the GPU. One command buffer then records the pyramid (levels 1–3 from the full-resolution level 0), FAST-9 with non-maximum suppression, and the forward pyramidal KLT (21×21, 3 levels) of the 150 live tracks from the previous frame (ADR-0011). With the gyro search start on (ADR-0015 §6, opt-in), each track's search starts at its gyro-predicted position. The backward KLT runs in its own submission after the forward tracks are read back.
 
 | GPU stage, 640×480 (GPU timestamps), median / p99 | S24 Ultra, Adreno 750 | S25 Ultra, Adreno 830 |
 |---|---|---|
@@ -36,7 +36,7 @@ The `AImageReader` callback runs on the camera thread (`android/app/src/main/cpp
 | KLT backward | 0.233 / 0.271 ms | 0.198 / 0.220 ms |
 | **total GPU time** | **0.626 / 0.709 ms** | **0.528 / 0.571 ms** |
 
-Both columns are Protocol 45: the same 3504 frames of the stairs log, the same arm64 binary. Protocol 8's figures for the same four stages were 0.57 ms (S24 Ultra) and 0.47 ms (S25 Ultra) on a static scene; 150 tracks in motion cost about a tenth more. The GPU is not the cost of a frame: the host side is (next section).
+Both columns are Protocol 45: the same 3504 frames of the stairs log, the same arm64 binary. Protocol 8's figures for the same four stages were 0.57 ms (S24 Ultra) and 0.47 ms (S25 Ultra) on a static scene; 150 tracks in motion cost about a tenth more. The GPU is not the cost of a frame: the host side is (next section). Since Session 51 the front-end also checks every track against its birth patch (ADR-0039, ADR-0041): 3.96 ms more GPU time per frame on the Adreno 750 on the same log (median; 5.18 ms p99), the largest stage by a factor of 17. It was 5.6 ms when first measured (`docs/frontend.md` Protocol 53) and fell to 3.96 ms with the shader fix of Session 59, the tracks byte-identical (ADR-0053); the S25 Ultra is not yet measured.
 
 Every kernel has a scalar CPU reference in the same module and a test that compares them (constraint 3; `core/tests/test_vk_kernels.cpp`). Protocol 45 extends that check from three frames to a whole log: the GPU front-end on the Adreno 750 gives the same tracks as the CPU reference on the 3504 frames of the stairs log to within 0.014 px, until frame 154, where one track is kept by one and dropped by the other (a threshold decision moved by a hundredth of a pixel); after that the two track sets carry different identifiers. Section 6 reading 4 gives what that does to the result. The Adreno 830's tracks on the same log are byte-identical to the Adreno 750's (reading 8).
 

@@ -1,6 +1,6 @@
 # Results
 
-Every number on this page names its protocol. The protocol, in `docs/msckf.md`, `docs/calibration.md`, `docs/frontend.md`, `docs/dead_reckoning.md` or `docs/sensor_characterization.md`, holds the device, the build, the commit, the logs and the tool that produced it. Nothing here is estimated or projected: where something was not measured, the page says so.
+Every number on this page names its protocol. The protocol, in `docs/msckf.md`, `docs/optim.md`, `docs/calibration.md`, `docs/frontend.md`, `docs/dead_reckoning.md` or `docs/sensor_characterization.md`, holds the device, the build, the commit, the logs and the tool that produced it. Nothing here is estimated or projected: where something was not measured, the page says so.
 
 **Truth on a phone.** There is no motion capture. Three references are used instead:
 - **EuRoC MAV** on the desktop, with its ground truth: the same C++ core runs there.
@@ -11,6 +11,20 @@ Every number on this page names its protocol. The protocol, in `docs/msckf.md`, 
 
 ## At a glance
 
+Two estimators run on the phone. The **live filter** gives the pose while the run goes; it is odometry, and its error grows with the path. The **whole-scan solve** runs once after Stop. It re-solves the whole run with re-recognition of places seen before, so a loop closes. The solve's results come first. Its design and gates are in [optim.md](optim.md); the [showcase](showcase.md) has its figures.
+
+### The whole-scan solve, after the run
+
+| What | Result | Device | Protocol |
+|---|---|---|---|
+| Every live run of Sessions 57–68 whose saved scan is on the desktop: 31 runs, object scans, desk loops, walks through a flat and stairs walks over 4–7 m of height | the start sheet's drift between the first and the last visit: two passes **≤ 1 mm on all 31** (median 0 mm, end yaw within ±0.25°); one pass 1 mm median, four walks (two of them stairs walks) left 75–89 mm open; the live filter 37 mm median (6–214) | S24 Ultra (27) and S25 Ultra (4), the phones' saved scans re-solved on the desktop, Release, commit 5b56808 | 54 |
+| Twenty tagged loops of both phones, two stairs loops (two floors, 43 m) | end error **0–8 mm** on the loops and **8 mm** on both stairs loops, against 2–12 cm and 0.31 / 0.21 m for the filter's replay | both phones' logs, `pocketvio_batch --revisit` from desktop replays (not the app's pipeline), Release, `build/s49` | ADR-0033, Session 49 |
+| EuRoC MH_01 (MAV, 153 s) | ATE after a whole-run fit of yaw and translation **0.015 m** (two passes), the filter 0.132 m; at the filter's initialisation alignment 0.138 m, the filter 0.214 m | desktop, Release, 474b531 plus the change of Session 70 | 55 |
+| Time of the solve on the phone, eight runs of 80–216 s | one pass **4.8–59 s**, two passes **9.9–86 s** | S24 Ultra, release APK d584453 (one pass), arm64 `pocketvio_batch` 36a4634 (two passes) | 54 |
+| Dense map on the solved trajectory, four walked loops | 2.6–3.2 times the solve's points in 0.5–0.7 s; the added points on the tag sheet within **1.5–3.5 mm** (median), against 4–14 mm for the filter's map | desktop, one-pass solves, Release, e3ab1d7, before the 4 % ray gate (which keeps 65–73 % of the added points) | ADR-0059 |
+
+### The live filter
+
 | What | Result | Device | Protocol |
 |---|---|---|---|
 | Stairs loop: two floors up and down, 117 s | **0.29 m** end error after 43 m and a 7 m climb (0.68 % of the path), 0.23° attitude | S24 Ultra, live run, desktop replay, commit 2d5aa3d | 43 |
@@ -20,12 +34,38 @@ Every number on this page names its protocol. The protocol, in `docs/msckf.md`, 
 | Single-frame jumps (a step implying > 3 m/s) | pocketvio **0 of 12 runs**, ARCore 10 of 12 | S24 Ultra, same | 37 |
 | Ten logged loops, desktop replay | **0.055 m** median end distance | S25 Ultra, commit 3fb783c | 34 |
 | Ten-minute static, zero-flow anchor | **1.0 cm** (0.26 m without the anchor); S25 Ultra 1.3 cm | both | 14, 17 |
-| EuRoC MH_01 (MAV, 153 s) | ATE **0.235 m** | desktop, Release | 35 |
-| GPU front-end: pyramid, FAST-9, KLT forward + backward of 150 tracks, 640×480 | **0.63 ms** (Adreno 750) / **0.53 ms** (Adreno 830) of GPU time per frame on the 3504 frames of the stairs log; the same tracks as the CPU reference to 0.014 px, and byte-identical tracks on the two GPUs | S24 / S25 Ultra | 45 |
+| EuRoC MH_01 (MAV, 153 s) | ATE **0.214 m** at the initialisation alignment (0.132 m after a whole-run fit of yaw and translation) | desktop, Release, the reference replay of ADR-0058 reproduced at 474b531 | 55 |
+| GPU front-end: pyramid, FAST-9, KLT forward + backward of 150 tracks, 640×480 | **0.63 ms** (Adreno 750) / **0.53 ms** (Adreno 830) of GPU time per frame on the 3504 frames of the stairs log; the same tracks as the CPU reference to 0.014 px until a threshold decision at frame 154 (end error against the tags 0.295 against 0.293 m), and byte-identical tracks on the two GPUs | S24 / S25 Ultra | 45 |
 | Filter per frame | **1.2 ms** of arithmetic on both phones (S24 Ultra: update 63 %, residuals 28 %, propagation 1 %); 3.7 ms median live on the S24 Ultra, 6–17 ms when the CPU clock is left low | S24 / S25 Ultra | 45 |
 | Live per frame, median / p99 | front-end 6.8 / 15.5 ms, filter 3.7 / 10.6 ms of the 33 ms frame interval | S24 Ultra, the stairs run, screen recorder on | 43 |
 | IMU delivery | **475 Hz**, 0 drops (event queue; no direct channel on this phone) | S24 Ultra; S25 Ultra 471.7 Hz | 1 |
 | Camera–IMU time offset | **+0.5 ms** (S24 Ultra), +0.26 ms (S25 Ultra) | both | 3 |
+
+## The whole-scan solve (Protocols 54–55)
+
+After Stop, the phone solves the whole run again: the filter's trajectory as the start, the IMU, the tracks and the keyframe images, with landmarks re-recognised by patch alignment where the run comes back. Since 2026-11-30 the app runs it in two passes: the second pass predicts the re-recognition search from the first pass's solved poses instead of the filter's (ADR-0061). Details in [optim.md](optim.md).
+
+**Every live run with a saved scan** (Protocol 54; 31 runs of Sessions 57–68, the phones' saved scans re-solved on the desktop with the app's pipeline; the start sheet's drift between its first and its last visit):
+
+| runs | n | live filter | solve, one pass | solve, two passes |
+|---|---|---|---|---|
+| object scans | 10 | 20 mm (6–24) | 0 mm (0–1) | 0 mm (0–0) |
+| desk loops | 3 | 29 mm (15–61) | 1 mm (0–16) | 0 mm (0–0) |
+| walks | 13 | 57 mm (16–174) | 1 mm (0–89) | 0 mm (0–1) |
+| stairs walks | 5 | 183 mm (89–214) | 3 mm (2–86) | 0 mm (0–1) |
+| all | 31 | 37 mm (6–214) | 1 mm (0–89) | 0 mm (0–1) |
+
+The drift is the error where the loop closes, at the start spot. It is not the error along the path, which the tags do not see. On the close-range laps (a sheet in view through most of the lap on 9 of 16, near the start and end only on the others) the solve with re-recognition is within 0.55–0.65 mm of the tags across the viewing ray, median of the laps' RMS, against 5.35–8.45 mm for the filter, both with the birth-patch check (ADR-0039, Session 50; single laps up to a few mm).
+
+**EuRoC MH_01** (Protocol 55), against the dataset's ground truth:
+
+| | ATE, whole-run fit of yaw and translation | ATE at the filter's initialisation alignment |
+|---|---|---|
+| live filter | 0.132 m | 0.214 m |
+| batch without re-recognition | 0.202 m | 0.300 m |
+| solve, one pass / two passes | 0.017 / 0.015 m | 0.132 / 0.138 m |
+
+Without re-recognition the batch is worse than the filter here. With it, the solve follows the flight to 1.5–1.7 cm RMSE after the fit (3.5–3.8 cm at most), and the path scale is within 0.2 %. The profile's IMU noise was fitted on this sequence among others (Protocol 12). The measure at initialisation takes its yaw from one sample of the truth's attitude: with the fit's 1° of yaw corrected alone, the solves' 0.13–0.14 m become 0.03 m.
 
 ## The stairs loop (Protocol 43)
 
@@ -52,6 +92,8 @@ On the phone, the same run: the run screen (camera with tracks, live trajectory 
   &nbsp;
   <img src="media/phone_viewer.gif" alt="The run viewer on the S24 Ultra: trajectory and map of the stairs loop coloured by height" width="300">
 </p>
+
+**The same log under 1.1.0** (Session 70): re-tracked with the 1.1.0 CPU front-end (birth-patch check with one rebirth) and replayed by the filter of 1.1.0, both by the v1.1.0-rc1 Linux binary (tag build of 6069a4a; `results/s70/rc1/sample.sh`), it ends 0.163 m from the tags (0.160 m horizontal, −0.031 m vertical; rotation 0.32°), against 0.293 m above. One log; the release's stairs sample reproduces it. The figures above are 1.0.0's.
 
 ### The same stairs on the S25 Ultra (Protocol 46)
 
@@ -112,9 +154,10 @@ The IMU's six-position fits and the checkerboard calibration run in C++ in the c
 ## Limitations
 
 - **Overconfidence.** The filter's covariance is too small: position NEES 4–7× the expected value on EuRoC (Protocols 9–11), a vertical σ of 1.7 cm against a 17 cm error on the stairs (Protocol 43), 3σ gaps on the blind stretches of fast spins (Protocol 37 reading 9). The accuracy holds; the uncertainty it reports does not.
-- **No map, no relocalisation.** pocketvio is odometry. It does not close loops, so its error grows with the path (about 1 % on the walks above) where ARCore's returns to zero at a known place.
+- **No live map, no relocalisation.** The live filter is odometry. It does not close loops while it runs, so its live error grows with the path (0.5–1.5 % of the path on the runs above) where ARCore's returns to zero at a known place. Loops close after the run, offline: the whole-scan solve re-recognises earlier landmarks by patch and solves the run again (above; on the phone after each run, ADR-0051). The live pose a user sees during the run is the filter's. The tags see only the start and the end of a run, where the re-recognitions tie it to its start, so the solve's error in the middle of a walk is not measured on the phones; on EuRoC MH_01 it is 1.5–1.7 cm RMSE, 3.5–3.8 cm at most, after a whole-run fit of yaw and translation (Protocol 55). No map is kept from one run to the next.
 - **Two devices.** Both phones carry the same IMU (LSM6DSV) and Samsung's camera stack. Another phone gets a profile generated from its own camera and sensor data, which the wizard calibrates except for the noise (a conservative default; ADR-0032). Treated that way on the desktop, the two known phones lose nothing against their shipped profiles (Protocol 44). A third phone, a different IMU or a camera orientation other than 90° has not been tried.
-- **Monocular, rolling shutter, static start.** The filter initialises at rest. The rolling shutter is in the low-parallax rows only, not in the main update. Seconds of fast rotation with no usable features are IMU-only.
+- **Monocular, rolling shutter, static start.** The filter initialises at rest. In the filter the rolling shutter is in the low-parallax rows only, not in the main update; the whole-scan solve and the dense map model it per row. Seconds of fast rotation with no usable features are IMU-only.
+- **The solve's time.** On the S24 Ultra, after runs of 80–216 s, one pass takes 4.8–59 s in the app and two passes 9.9–86 s with `pocketvio_batch` on the phone (Protocol 54); the app's own two-pass solve took 71.1 s after a 92 s object scan (one run, Session 70, ADR-0061); the object scans, with the most re-recognition candidates, are the slowest.
 - **EuRoC is the only external ground truth.** On the phones the truth is the AprilTag sheet at the ends of a run, so errors along the way are seen only through their effect at the end (the stairs' landings are the exception, Protocol 43).
 
 ---
